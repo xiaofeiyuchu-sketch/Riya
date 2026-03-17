@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Study Spinner Pro</title>
+    <link id="manifest-link" rel="manifest">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%23ff6b6b'/><path d='M0 0 L100 0 L0 100 Z' fill='%234ecdc4'/><line x1='100' y1='0' x2='0' y2='100' stroke='white' stroke-width='4'/></svg>">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="StudySpinner">
+    <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%23ff6b6b'/><path d='M0 0 L100 0 L0 100 Z' fill='%234ecdc4'/><line x1='100' y1='0' x2='0' y2='100' stroke='white' stroke-width='4'/></svg>">
+    
+    <style>
+        :root {
+            --study-color: #4ecdc4;
+            --rest-color: #ff6b6b;
+            --bg-color: #f7f7f7;
+            --circle-size: clamp(300px, 45vh, 420px);
+            --reset-btn-size: 55px;
+        }
+
+        body {
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            height: 100vh; margin: 0; background-color: var(--bg-color);
+            font-family: 'Helvetica Neue', Arial, sans-serif; user-select: none;
+            touch-action: manipulation; overflow: hidden;
+        }
+
+        /* --- ログパネル --- */
+        .log-panel {
+            position: fixed; top: 25px; left: 25px; background: white;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.08); display: flex; align-items: center;
+            overflow: hidden; transition: all 0.4s cubic-bezier(0.165, 0.84, 0.44, 1);
+            max-width: 48px; height: 48px; z-index: 1000; cursor: pointer;
+            border: 1px solid #eee; border-radius: 12px;
+        }
+        .log-panel.open { max-width: 380px; }
+        .log-icon { min-width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 0.75rem; color: #333; }
+        .log-content { display: flex; padding: 0 18px; gap: 24px; white-space: nowrap; opacity: 0; transition: opacity 0.3s; }
+        .log-panel.open .log-content { opacity: 1; }
+        .stat-group { display: flex; flex-direction: column; justify-content: center; }
+        .stat-label { font-size: 0.6rem; color: #999; font-weight: bold; }
+        .stat-val { font-size: 0.95rem; font-weight: bold; color: #222; }
+
+        /* --- 浮遊型 ToDoリスト --- */
+        .todo-sidebar {
+            position: fixed; top: 55px; left: -320px; width: 300px;
+            height: calc(100vh - 110px); background: white;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.15); border-radius: 24px;
+            transition: left 0.4s cubic-bezier(0.165, 0.84, 0.44, 1);
+            z-index: 2000; display: flex; flex-direction: column;
+            padding: 30px 25px; box-sizing: border-box; border: 1px solid #eee;
+        }
+        .todo-sidebar.open { left: 25px; }
+        .todo-handle {
+            position: absolute; right: -35px; top: 50%; transform: translateY(-50%);
+            width: 35px; height: 70px; background: white; border-radius: 0 14px 14px 0;
+            box-shadow: 4px 0 10px rgba(0,0,0,0.05); display: flex; align-items: center; justify-content: center; cursor: pointer; border: 1px solid #eee; border-left: none;
+        }
+        .todo-handle::after { content: ""; width: 4px; height: 24px; background: #f0f0f0; border-radius: 2px; }
+        .todo-header { margin-bottom: 25px; }
+        .header-top { display: flex; justify-content: space-between; align-items: flex-start; }
+        #viewDateSelector { border: none; background: #f0f0f0; border-radius: 8px; font-size: 0.75rem; padding: 5px 8px; font-weight: bold; color: #444; cursor: pointer; }
+        .todo-date { font-size: 1.8rem; color: #222; font-weight: 900; display: block; line-height: 1.1; }
+        .todo-title { font-size: 0.85rem; color: var(--study-color); font-weight: bold; margin: 4px 0 0 2px; text-transform: uppercase; letter-spacing: 0.1em; }
+        .todo-list { flex: 1; overflow-y: auto; list-style: none; padding: 0; margin: 0; }
+        .todo-item { display: flex; align-items: center; padding: 14px 0; border-bottom: 1px solid #f8f8f8; }
+        .todo-item input[type="checkbox"] { margin-right: 14px; width: 20px; height: 20px; accent-color: var(--study-color); cursor: pointer; }
+        .todo-item .todo-text-content { flex: 1; display: flex; flex-direction: column; cursor: pointer; }
+        .todo-item span { font-size: 1rem; color: #444; }
+        .todo-item small { font-size: 0.7rem; color: #aaa; margin-top: 2px; }
+        .todo-item.done span { text-decoration: line-through; color: #ccc; }
+        .add-todo-btn {
+            position: absolute; bottom: 25px; right: 25px; width: 50px; height: 50px; background: var(--study-color); border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 15px rgba(78, 205, 196, 0.4); cursor: pointer; border: none; transition: transform 0.2s;
+        }
+        .add-todo-btn::before, .add-todo-btn::after { content: ""; position: absolute; background-color: white; border-radius: 2px; }
+        .add-todo-btn::before { width: 18px; height: 3px; }
+        .add-todo-btn::after { width: 3px; height: 18px; }
+
+        /* --- カウントダウン --- */
+        .target-calendar {
+            position: fixed; bottom: 25px; right: 25px;
+            background: white; box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            border-radius: 12px; overflow: hidden;
+            transition: all 0.4s cubic-bezier(0.165, 0.84, 0.44, 1);
+            width: 140px; height: 60px; cursor: pointer;
+            border-left: 8px solid var(--rest-color); z-index: 1000;
+        }
+        .target-calendar.open { width: 300px; height: 100px; }
+        .cal-body { display: flex; align-items: center; width: 100%; height: 100%; padding: 0 12px; box-sizing: border-box; position: relative; }
+        .cal-closed-view { display: flex; align-items: baseline; gap: 6px; width: 100%; justify-content: center; }
+        .target-calendar.open .cal-closed-view { display: none; }
+        .cal-open-view { display: none; width: 100%; align-items: center; }
+        .target-calendar.open .cal-open-view { display: flex; }
+        .cal-left { flex-shrink: 0; text-align: center; padding-right: 15px; border-right: 1px solid #eee; min-width: 70px; }
+        .cal-right { flex-grow: 1; padding-left: 15px; display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
+        .cal-days { font-size: 2.2rem; font-weight: 900; color: #222; line-height: 1; }
+        .cal-days.urgent { color: var(--rest-color); }
+        .cal-unit { font-size: 0.6rem; color: #bbb; font-weight: bold; }
+        .info-row { display: flex; align-items: center; gap: 8px; width: 100%; }
+        .info-label { font-size: 0.55rem; color: #ccc; font-weight: bold; width: 35px; flex-shrink: 0; }
+        #targetDateLabel { font-size: 0.8rem; color: #888; font-weight: bold; }
+        #targetTitle { border: none; background: transparent; color: #444; font-family: inherit; font-size: 0.85rem; font-weight: 900; width: 100%; outline: none; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .cal-settings-btn { position: absolute; right: 8px; bottom: 8px; width: 18px; height: 18px; opacity: 0.2; cursor: pointer; display: none; }
+        .target-calendar.open .cal-settings-btn { display: block; }
+        .cal-settings-btn input[type="date"] { position: absolute; top: 0; left: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+
+        /* --- モーダル --- */
+        #taskModal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 3000; align-items: center; justify-content: center; }
+        .modal-content { background: white; padding: 25px; border-radius: 20px; width: 85%; max-width: 340px; }
+        .modal-content h3 { margin: 0 0 15px 0; font-size: 1.1rem; }
+        .modal-content input[type="text"] { width: 100%; padding: 12px; margin-bottom: 15px; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; }
+        .repeat-label-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+        .everyday-btn { font-size: 0.7rem; padding: 4px 10px; border: 1px solid #ddd; border-radius: 12px; background: #fff; cursor: pointer; color: #666; }
+        .everyday-btn.active { background: #444; color: #fff; border-color: #444; }
+        .day-selector { display: flex; justify-content: space-between; margin: 5px 0 20px; }
+        .day-btn { width: 35px; height: 35px; border-radius: 50%; border: 1px solid #ddd; background: #fff; font-size: 0.7rem; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        .day-btn.active { background: var(--study-color); color: white; border-color: var(--study-color); }
+        .modal-btns { display: flex; gap: 10px; }
+        .modal-btns button { flex: 1; padding: 12px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; }
+        .save-btn { background: var(--study-color); color: white; }
+        .cancel-btn { background: #eee; color: #666; }
+
+        /* --- タイマー本体 --- */
+        .wrapper { position: relative; width: var(--circle-size); height: var(--circle-size); }
+        .container { position: relative; width: 100%; height: 100%; cursor: pointer; transition: transform 0.8s cubic-bezier(0.68, -0.55, 0.265, 1.55); }
+        .circle { position: absolute; width: 100%; height: 100%; border-radius: 50%; overflow: hidden; box-shadow: 0 15px 50px rgba(0,0,0,0.1); border: 10px solid white; box-sizing: border-box; }
+        .half.study { position: absolute; top: 0; width: 100%; height: 50%; background-color: var(--study-color); display: flex; align-items: center; justify-content: center; color: white; flex-direction: column; }
+        .half.rest { position: absolute; bottom: 0; width: 100%; height: 50%; background-color: var(--rest-color); display: flex; align-items: center; justify-content: center; color: white; flex-direction: column; transform: rotate(180deg); }
+        .label { font-size: 0.9rem; font-weight: bold; margin-bottom: 6px; letter-spacing: 0.1em; }
+        .time { font-size: 2.8rem; font-weight: bold; font-variant-numeric: tabular-nums; }
+        .reset-btn { position: absolute; bottom: -30px; right: -30px; width: var(--reset-btn-size); height: var(--reset-btn-size); border-radius: 50%; border: none; background: white; box-shadow: 0 6px 20px rgba(0,0,0,0.1); cursor: pointer; display: flex; align-items: center; justify-content: center; z-index: 100; }
+        .progress-ring { position: absolute; top: -5px; left: -5px; width: calc(var(--reset-btn-size) + 10px); height: calc(var(--reset-btn-size) + 10px); transform: rotate(-90deg); pointer-events: none; }
+        .progress-ring__circle { stroke: var(--rest-color); stroke-width: 4; fill: transparent; stroke-dasharray: 176; stroke-dashoffset: 176; transition: stroke-dashoffset 0.6s linear; stroke-linecap: round; }
+        .reset-btn.pressing .progress-ring__circle { stroke-dashoffset: 0; }
+        .reset-btn svg.icon { width: 28px; height: 28px; fill: #bbb; position: relative; z-index: 2; }
+    </style>
+</head>
+<body>
+
+    <div id="taskModal">
+        <div class="modal-content">
+            <h3 id="modalTitle">タスク設定</h3>
+            <input type="text" id="modalInput" placeholder="タスク名を入力">
+            <div class="repeat-label-row">
+                <label style="font-size:0.8rem; color:#888;">繰り返し（曜日）</label>
+                <button class="everyday-btn" id="everydayToggle">毎日</button>
+            </div>
+            <div class="day-selector" id="daySelector">
+                <button class="day-btn" data-day="1">月</button>
+                <button class="day-btn" data-day="2">火</button>
+                <button class="day-btn" data-day="3">水</button>
+                <button class="day-btn" data-day="4">木</button>
+                <button class="day-btn" data-day="5">金</button>
+                <button class="day-btn" data-day="6">土</button>
+                <button class="day-btn" data-day="0">日</button>
+            </div>
+            <div class="modal-btns">
+                <button class="cancel-btn" onclick="closeModal()">キャンセル</button>
+                <button class="save-btn" onclick="saveTask()">保存</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="log-panel" id="logPanel">
+        <div class="log-icon">LOG</div>
+        <div class="log-content">
+            <div class="stat-group"><span class="stat-label">TODAY</span><span id="dayLog" class="stat-val">0h 0m</span></div>
+            <div class="stat-group"><span class="stat-label">WEEK</span><span id="weekLog" class="stat-val">0h 0m</span></div>
+            <div class="stat-group"><span class="stat-label">MONTH</span><span id="monthLog" class="stat-val">0h 0m</span></div>
+        </div>
+    </div>
+
+    <div class="todo-sidebar" id="todoSidebar">
+        <div class="todo-handle" id="todoHandle"></div>
+        <div class="todo-header">
+            <div class="header-top">
+                <span class="todo-date" id="currentDateDisplay"></span>
+                <input type="date" id="viewDateSelector">
+            </div>
+            <div class="todo-title">Tasks Plan</div>
+        </div>
+        <ul class="todo-list" id="todoList"></ul>
+        <button class="add-todo-btn" onclick="openModalForAdd()"></button>
+    </div>
+
+    <div class="wrapper">
+        <div class="container" id="mainCircle">
+            <div class="circle">
+                <div class="half study"><div class="label">STUDY</div><div id="studyTime" class="time">00:00:00</div></div>
+                <div class="half rest"><div class="label">REST</div><div id="restTime" class="time">00:00:00</div></div>
+            </div>
+        </div>
+        <button id="resetBtn" class="reset-btn">
+            <svg class="progress-ring"><circle class="progress-ring__circle" cx="30" cy="30" r="28"></circle></svg>
+            <svg class="icon" viewBox="0 0 24 24"><path d="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z"/></svg>
+        </button>
+    </div>
+
+    <div class="target-calendar" id="targetCalendar">
+        <div class="cal-body">
+            <div class="cal-closed-view">
+                <span class="cal-days closed-days">--</span>
+                <span class="cal-unit">DAYS LEFT</span>
+            </div>
+            <div class="cal-open-view">
+                <div class="cal-left">
+                    <span class="cal-days open-days">--</span>
+                    <div class="cal-unit">DAYS</div>
+                </div>
+                <div class="cal-right">
+                    <div class="info-row"><span class="info-label">DATE</span><span id="targetDateLabel">----/--/--</span></div>
+                    <div class="info-row"><span class="info-label">TITLE</span><input type="text" id="targetTitle" maxlength="30" onkeydown="if(event.key==='Enter') this.blur();"></div>
+                </div>
+            </div>
+            <div class="cal-settings-btn" id="calSettingsBtn">
+                <input type="date" id="targetDateInput">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+            </div>
+        </div>
+    </div>
+
+    <script id="sw-code" type="text/javascript">
+        // サービスワーカーの中身
+        self.addEventListener('install', e => self.skipWaiting());
+        self.addEventListener('fetch', e => e.respondWith(fetch(e.request).catch(() => caches.match(e.request))));
+    </script>
+
+    <script>
+        // --- PWA設定: ManifestとServiceWorkerを仮想生成 ---
+        (function setupPWA() {
+            // 1. Manifestを生成
+            const manifest = {
+                "name": "Study Spinner Pro",
+                "short_name": "StudySpinner",
+                "start_url": ".",
+                "display": "standalone",
+                "background_color": "#f7f7f7",
+                "theme_color": "#4ecdc4",
+                "icons": [{
+                    "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%23ff6b6b'/><path d='M0 0 L100 0 L0 100 Z' fill='%234ecdc4'/><line x1='100' y1='0' x2='0' y2='100' stroke='white' stroke-width='4'/></svg>",
+                    "sizes": "192x192", "type": "image/svg+xml"
+                }]
+            };
+            const blobManifest = new Blob([JSON.stringify(manifest)], {type: 'application/json'});
+            document.getElementById('manifest-link').setAttribute('href', URL.createObjectURL(blobManifest));
+
+            // 2. ServiceWorkerを登録
+            if ('serviceWorker' in navigator) {
+                const swText = document.getElementById('sw-code').textContent;
+                const blobSW = new Blob([swText], {type: 'text/javascript'});
+                navigator.serviceWorker.register(URL.createObjectURL(blobSW)).catch(console.error);
+            }
+        })();
+
+        // --- 以下、元のロジック ---
+        let accumulatedStudyTime = 0, accumulatedRestTime = 0;
+        let startTime = null, isStudyMode = true, timerInterval = null, currentRotation = 0;
+        let studyLog = JSON.parse(localStorage.getItem('studyLog')) || {};
+        let todos = JSON.parse(localStorage.getItem('todos')) || [];
+        let editingIndex = null;
+        let targetDate = localStorage.getItem('targetDate') || "";
+        let savedTargetLabel = localStorage.getItem('targetLabel') || "X-DAY";
+        const dayMap = ["日", "月", "火", "水", "木", "金", "土"];
+        
+        let selectedViewDate = new Date().toISOString().split('T')[0];
+        let lastCheckDateString = new Date().toDateString();
+
+        function renderTodos() {
+            const todoList = document.getElementById('todoList');
+            todoList.innerHTML = '';
+            const viewDateObj = new Date(selectedViewDate);
+            const viewDayIdx = viewDateObj.getDay().toString();
+            
+            document.getElementById('currentDateDisplay').textContent = 
+                `${viewDateObj.getMonth() + 1}/${viewDateObj.getDate()} ${["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"][viewDateObj.getDay()]}`;
+
+            const filteredTodos = todos.filter(todo => 
+                (todo.date === selectedViewDate) || (todo.repeatDays && todo.repeatDays.includes(viewDayIdx))
+            );
+
+            filteredTodos.forEach((todo) => {
+                const realIndex = todos.indexOf(todo);
+                const isDoneOnThisDay = todo.doneDates && todo.doneDates.includes(selectedViewDate);
+                const li = document.createElement('li');
+                li.className = `todo-item ${isDoneOnThisDay ? 'done' : ''}`;
+                
+          
